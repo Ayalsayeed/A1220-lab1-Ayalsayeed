@@ -1,17 +1,51 @@
-zx """Command-line interface for processing receipt images."""
+"""Command-line interface for processing receipt images."""
 
 import json
 import argparse
+from typing import Optional
+
 from receipt_extractor import file_io
 from receipt_extractor import gpt
+
+
+def sanitize_amount(value) -> Optional[float]:
+    """Sanitize the model's parsed amount.
+
+    - If value is None -> returns None
+    - If value is int/float -> returns float(value)
+    - If value is a string: strips whitespace, removes leading '$' (and commas),
+      then attempts to convert to float. Returns None on failure.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return float(value)
+        except Exception:
+            return None
+    if not isinstance(value, str):
+        return None
+
+    # Clean string: remove $ and commas, strip
+    cleaned = value.strip().replace("$", "").replace(",", "")
+    # If it's something like "USD 12.34" try last token
+    if cleaned and not (cleaned[0].isdigit() or cleaned[0] in ".-"):
+        parts = cleaned.split()
+        if parts:
+            cleaned = parts[-1]
+
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
 
 
 def process_directory(dirpath: str) -> dict:
     """Processes all receipt files in a directory.
 
     Reads all files in the given directory, encodes each file as base64,
-    sends it to the language model for extraction, and collects the
-    results in a dictionary.
+    sends it to the language model to extract fields, sanitizes numeric
+    amount fields, and collects the results in a dictionary.
 
     Args:
         dirpath: Path to the directory containing receipt image files.
@@ -24,6 +58,13 @@ def process_directory(dirpath: str) -> dict:
     for name, path in file_io.list_files(dirpath):
         image_b64 = file_io.encode_file(path)
         data = gpt.extract_receipt_data(image_b64)
+
+        # Sanitize numeric amount fields that might be named either "total" or "amount"
+        if isinstance(data, dict):
+            for k in ("total", "amount"):
+                if k in data:
+                    data[k] = sanitize_amount(data.get(k))
+
         results[name] = data
     return results
 
