@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+receipts/
+docs/
+.DS_Store
+
+
