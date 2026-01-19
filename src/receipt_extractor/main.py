@@ -1,4 +1,4 @@
-"""Command-line interface for processing receipt images."""
+zx """Command-line interface for processing receipt images."""
 
 import json
 import argparse
